@@ -137,6 +137,9 @@
   .seg button{ min-height:56px; font-family:'Anton'; font-size:1.05rem; letter-spacing:.03em; }
   .seg button.on{ background:var(--grass); color:var(--paper); border-color:var(--ink); }
   .seg button:not(.on){ color:var(--ink); opacity:1; }
+  /* Formato: el elegido en amarillo pelota (misma fuerza que "Pareja B"), para
+     que no se lea pálido ni deshabilitado junto a las tarjetas de parejas. */
+  #formatSeg button.on{ background:var(--ball); color:var(--ink); border-color:var(--ink); }
   .fmthelp{ font-size:.66rem; color:rgba(19,47,33,.65); margin:8px 2px 16px; line-height:1.45; text-transform:none; }
   .hint{ font-size:.66rem; color:rgba(19,47,33,.6); margin:0 2px 12px; line-height:1.45; }
 
