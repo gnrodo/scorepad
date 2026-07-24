@@ -47,12 +47,23 @@
 
   .wrap{ max-width:540px; margin:0 auto; padding:14px 14px calc(28px + env(safe-area-inset-bottom)); }
 
-  /* ---------- Entrada: caída dura tipo sello ---------- */
-  @keyframes drop{
-    0%{ transform:translateY(-16px); opacity:0; }
-    100%{ transform:translateY(0); opacity:1; }
+  /* ---------- Entrada: caída dura tipo sello ----------
+     El desplazamiento va a pasos (estética de "sello"); la OPACIDAD va suave y
+     en una animación aparte. Motivo (bug real de WebKit/iOS): una opacidad
+     animada con steps(…, jump-end) + fill puede quedarse pegada en el penúltimo
+     paso (0.75) y dejar TODA la sección al 75% de opacidad → se ve pálida y los
+     colores se lavan (p. ej. el amarillo #e9c918 pasa a #ead24b). Con la opacidad
+     en una función continua siempre asienta en 1; y el transform llega a su
+     estado final ya en el 75%, así que aunque el paso se "pegue" no queda offset. */
+  @keyframes drop-move{
+    0%{ transform:translateY(-16px); }
+    75%,100%{ transform:translateY(0); }
   }
-  .drop{ animation:drop .3s steps(4,end) both; }
+  @keyframes drop-fade{
+    0%{ opacity:0; }
+    100%{ opacity:1; }
+  }
+  .drop{ animation:drop-move .3s steps(4,end) both, drop-fade .28s ease-out both; }
 
   /* ---------- Marca de agua ---------- */
   #setup{ position:relative; }
