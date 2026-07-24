@@ -305,9 +305,11 @@
   .sv-line .sv-st{ display:inline-block; padding:1px 7px; border:2px solid var(--ink); margin-right:7px; }
   .sv-line .sv-st.fin{ background:var(--ball); }
   .sv-line .sv-st.live{ background:var(--grass); color:var(--paper); border-color:var(--ink); }
-  .sv-actions{ display:grid; grid-template-columns:1fr auto; gap:10px; margin-top:10px; }
+  .sv-shared{ font-family:'Space Mono'; font-weight:700; font-size:.62rem; letter-spacing:.1em; text-transform:uppercase; color:var(--grass); margin-top:5px; }
+  .sv-actions{ display:grid; grid-template-columns:1fr auto auto; gap:10px; margin-top:10px; }
   .sv-actions button{ min-height:46px; font-family:'Anton'; font-size:.9rem; letter-spacing:.03em; }
   .sv-open{ background:var(--ink); color:var(--paper); }
+  .sv-share{ background:var(--paper); color:var(--grass); border-color:var(--grass) !important; box-shadow:4px 4px 0 var(--grass) !important; padding:0 13px; }
   .sv-del{ background:var(--paper); color:var(--clay); border-color:var(--clay) !important; box-shadow:4px 4px 0 var(--clay) !important; padding:0 14px; }
 
   /* ---------- Toast ---------- */
@@ -375,11 +377,14 @@
 
   /* ---------- Sync: compartir / seguir en vivo ---------- */
   .b-share{ background:var(--grass); color:var(--paper); font-family:'Anton'; font-size:1rem; letter-spacing:.02em; }
+  .share-who{ font-family:'Space Mono'; font-weight:700; font-size:.68rem; line-height:1.35; letter-spacing:.04em; text-transform:uppercase; text-align:center; border:2px solid var(--ink); background:var(--paper); padding:7px 9px; margin-bottom:10px; }
+  .share-who .d{ display:block; font-weight:400; font-size:.6rem; letter-spacing:.08em; color:rgba(19,47,33,.6); margin-top:3px; }
   .share-code{ font-family:'Anton'; font-size:2rem; letter-spacing:.1em; text-align:center; background:var(--ink); color:var(--paper); padding:12px 10px; margin-bottom:12px; }
   .share-qr{ display:flex; justify-content:center; padding:4px 0 6px; }
   .share-qr img{ width:190px; max-width:72%; height:auto; image-rendering:pixelated; border:var(--line) solid var(--ink); background:#fff; padding:6px; }
   .spec-banner{ border:var(--line) solid var(--ink); background:var(--grass); color:var(--paper); box-shadow:var(--shadow-sm); text-align:center; padding:10px 12px; margin-bottom:14px; font-family:'Space Mono', monospace; font-weight:700; font-size:.76rem; letter-spacing:.06em; text-transform:uppercase; }
   .spec-banner b{ letter-spacing:.12em; }
+  .spec-banner.done{ background:var(--ball); color:var(--ink); }
   #watchCode{ text-transform:uppercase; }
   .watchrow{ display:grid; grid-template-columns:1fr auto; gap:10px; }
   .watchrow button{ min-height:0; white-space:nowrap; padding:0 16px; }
@@ -678,14 +683,14 @@
     <div class="win-body">
       <p class="hint" id="shareHint" style="margin-top:0">Subiendo el partido…</p>
       <div id="shareResult" class="hidden">
+        <div class="share-who" id="shareWho"></div>
         <div class="share-code" id="shareCode">PAD-XXXXXX</div>
         <div class="share-qr" id="shareQR"></div>
-        <p class="hint">Escaneá el QR o pasá el código/link. Mientras anotás, se actualiza solo para quien lo esté siguiendo.</p>
-        <div class="controls" style="margin-top:12px">
-          <button class="btn-l b-copy" id="shareCopyLink" type="button">📋 Copiar link</button>
-          <button class="btn-l b-back2" id="shareClose" type="button">Volver</button>
-        </div>
+        <p class="hint" id="shareNote">Escaneá el QR o pasá el código/link. Mientras anotás, se actualiza solo para quien lo esté siguiendo.</p>
+        <button class="btn-l b-copy" id="shareCopyLink" type="button" style="width:100%; margin-top:12px">📋 Copiar link</button>
       </div>
+      <!-- Volver vive FUERA de #shareResult: si falla la red, el modal igual se cierra -->
+      <button class="btn-l b-back2" id="shareClose" type="button" style="width:100%; margin-top:12px">Volver</button>
     </div>
   </div>
 </div>
@@ -755,6 +760,7 @@ function startMatch() {
 
   initMatchState();
   matchId = (window.PadelStore && PadelStore.ok) ? PadelStore.newId() : null;
+  clearSyncCode();   // partido nuevo = link propio; nunca hereda el del anterior
   saveCurrent();
   enterMatchScreen();
 }
@@ -1568,6 +1574,7 @@ $("resumeBtn").addEventListener("click", () => {
   loadMatchData(data);
   // un código pegado crea una entrada nueva en el archivo local
   matchId = (window.PadelStore && PadelStore.ok) ? PadelStore.newId() : null;
+  clearSyncCode();
   saveCurrent();
   $("resumeText").value = "";
   toast("Partido retomado ✔");
@@ -1601,6 +1608,7 @@ $("copyBtn").addEventListener("click", async () => {
 function doNewMatch() {
   closeSummary();
   matchId = null;
+  clearSyncCode();   // el link del partido que dejo atrás queda congelado en su resultado
   renderSavedList();
   $("finishBanner").classList.add("hidden");
   $("match").classList.add("hidden");
@@ -1641,6 +1649,9 @@ function saveCurrent() {
     createdAt: prev ? prev.createdAt : Date.now(),
     updatedAt: Date.now(),
     finished: M.finished,
+    // el código de compartir viaja CON el partido: sobrevive a recargas y a
+    // jugar otros partidos, así el link repartido siempre muestra éste
+    shareCode: (syncCode && syncCodeOwner === matchId) ? syncCode : ((prev && prev.shareCode) || null),
     names: cfg.names.slice(),
     sets: [M.sets[0], M.sets[1]],
     line: matchScoreLine(),
@@ -1656,6 +1667,7 @@ function openSaved(id) {
   if (!m || !m.payload) { toast("No pude abrir ese partido 🤔"); return; }
   loadMatchData(m.payload);
   matchId = id;
+  setSyncCode(m.shareCode || null, id);   // recupera SU link, si alguna vez se compartió
   saveCurrent();
 }
 
@@ -1677,10 +1689,13 @@ function renderSavedList() {
       '<span class="sv-date">' + PadelStore.fmtDate(m.updatedAt || Date.now()) + '</span></div>' +
       '<div class="sv-line"><span class="sv-st ' + (m.finished ? "fin" : "live") + '">' + (m.finished ? "Final" : "En juego") + '</span>' +
       'Sets ' + (m.sets ? m.sets[0] + "-" + m.sets[1] : "0-0") + (m.line ? " · " + esc(m.line) : "") + '</div>' +
+      (m.shareCode ? '<div class="sv-shared">🔗 ' + esc(m.shareCode) + '</div>' : '') +
       '<div class="sv-actions">' +
       '<button class="sv-open">' + (m.finished ? "Ver partido" : "Continuar ▶") + '</button>' +
+      '<button class="sv-share" type="button" title="Compartir este partido" aria-label="Compartir este partido">🔗</button>' +
       '<button class="sv-del" aria-label="Borrar partido">✕</button></div>';
     div.querySelector(".sv-open").addEventListener("click", () => openSaved(m.id));
+    div.querySelector(".sv-share").addEventListener("click", () => shareSaved(m.id));
     div.querySelector(".sv-del").addEventListener("click", () => openConfirm(
       "¿Borrar este partido?",
       vs + " — se elimina del archivo de este dispositivo.",
@@ -1953,11 +1968,22 @@ const SYNC_BASE = /^(127\.0\.0\.1|localhost)$/.test(location.hostname)
   ? "http://127.0.0.1:8790"
   : "https://scorepad-sync.vercel.app";
 
-let syncCode = null;        // código propio (owner): empuja el partido en vivo
+/* El código de compartir es de UN PARTIDO, no de la sesión: cada partido tiene
+   el suyo y se guarda con él en el archivo local. Por eso un link repartido
+   nunca se pisa con el partido que se juegue después. */
+let syncCode = null;        // código del partido que está en pantalla
+let syncCodeOwner = null;   // matchId dueño del código (guard anti-pisada)
 let spectator = false;      // true = estoy MIRANDO un partido ajeno (read-only)
 let spectatorCode = null;
 let pollTimer = null;
 let syncPushTimer = null;
+
+function setSyncCode(code, ownerId) {
+  clearTimeout(syncPushTimer);          // corta cualquier empuje pendiente del partido anterior
+  syncCode = code || null;
+  syncCodeOwner = code ? ownerId : null;
+}
+function clearSyncCode() { setSyncCode(null, null); }
 
 function currentPayload() {
   return {
@@ -1985,43 +2011,91 @@ function openShare() {
 }
 function closeShare() { $("shareOverlay").classList.add("hidden"); }
 
+/* pinta el modal dejando claro DE QUÉ PARTIDO es este link */
+function showShareResult(code, names, ts, finished) {
+  const n = names || [];
+  const vs = (n[0] || "?") + " / " + (n[1] || "?") + " vs " + (n[2] || "?") + " / " + (n[3] || "?");
+  const when = (window.PadelStore && ts) ? PadelStore.fmtDate(ts) : "";
+  $("shareWho").innerHTML = esc(vs) + (when ? '<span class="d">' + esc(when) + '</span>' : "");
+  $("shareNote").textContent = finished
+    ? "Link fijo de este partido: no cambia más, aunque juegues otros después."
+    : "Escaneá el QR o pasá el código/link. Mientras anotás este partido se actualiza solo; cuando pases a otro, queda congelado en su resultado.";
+  $("shareHint").classList.add("hidden");
+  $("shareResult").classList.remove("hidden");
+  $("shareCode").textContent = code;
+  $("shareResult").dataset.link = shareLink(code);
+  renderQR($("shareQR"), shareLink(code));
+}
+
+async function createShareCode(payload) {
+  const r = await fetch(SYNC_BASE + "/api/sync", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ payload })
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.code) throw new Error(j.error || ("HTTP " + r.status));
+  return j.code;
+}
+/* empuja a un código ya existente. false = el servidor ya no lo tiene (404:
+   códigos de la época en que vencían a los 30 días). Cualquier otro fallo se
+   propaga: si es transitorio (sin señal, 429, 500) NO hay que acuñar un código
+   nuevo, porque abandonaría el link que el otro ya tiene en la mano. */
+async function pushToCode(code, payload) {
+  const r = await fetch(SYNC_BASE + "/api/sync", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code, payload })
+  });
+  if (r.ok) return true;
+  if (r.status === 404) return false;
+  throw new Error("HTTP " + r.status);
+}
+
+/* compartir el partido que está en pantalla */
 async function shareMatch() {
   if (!M || !cfg) return;
   openShare();
   try {
-    if (!syncCode) {
-      const r = await fetch(SYNC_BASE + "/api/sync", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ payload: currentPayload() })
-      });
-      const j = await r.json();
-      if (!r.ok) throw new Error(j.error || ("HTTP " + r.status));
-      syncCode = j.code;
-    } else {
-      await pushSyncNow();
+    const payload = currentPayload();
+    let code = (syncCodeOwner === matchId) ? syncCode : null;
+    if (code && !(await pushToCode(code, payload))) code = null;   // expiró: le damos uno nuevo
+    if (!code) code = await createShareCode(payload);
+    setSyncCode(code, matchId);
+    saveCurrent();                       // el código queda guardado junto al partido
+    showShareResult(code, cfg.names, Date.now(), M.finished);
+  } catch (e) {
+    $("shareHint").textContent = "No pude compartir ahora 🤔 — " + (e.message || e);
+  }
+}
+
+/* compartir un partido del archivo sin abrirlo: siempre devuelve SU mismo link */
+async function shareSaved(id) {
+  const m = window.PadelStore && PadelStore.get(id);
+  if (!m || !m.payload) { toast("No pude abrir ese partido 🤔"); return; }
+  openShare();
+  try {
+    let code = m.shareCode || null;
+    if (code && !(await pushToCode(code, m.payload))) code = null;
+    if (!code) code = await createShareCode(m.payload);
+    if (code !== m.shareCode) {
+      PadelStore.upsert(Object.assign({}, m, { shareCode: code }));
+      renderSavedList();
     }
-    $("shareHint").classList.add("hidden");
-    $("shareResult").classList.remove("hidden");
-    $("shareCode").textContent = syncCode;
-    $("shareResult").dataset.link = shareLink(syncCode);
-    renderQR($("shareQR"), shareLink(syncCode));
+    if (matchId === id) setSyncCode(code, id);   // por si es el que está abierto
+    showShareResult(code, m.names, m.updatedAt, m.finished);
   } catch (e) {
     $("shareHint").textContent = "No pude compartir ahora 🤔 — " + (e.message || e);
   }
 }
 
 function scheduleSyncPush() {
-  if (!syncCode || spectator) return;
+  if (!syncCode || spectator || syncCodeOwner !== matchId) return;
   clearTimeout(syncPushTimer);
   syncPushTimer = setTimeout(pushSyncNow, 1200);
 }
 async function pushSyncNow() {
-  if (!syncCode || spectator) return;
+  if (!syncCode || spectator || syncCodeOwner !== matchId) return;   // solo el dueño empuja
   try {
-    await fetch(SYNC_BASE + "/api/sync", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code: syncCode, payload: currentPayload() })
-    });
+    await pushToCode(syncCode, currentPayload());
   } catch (e) { /* silencioso: nunca rompe el partido en curso */ }
 }
 
@@ -2032,11 +2106,11 @@ async function enterSpectator(codeRaw) {
     const r = await fetch(SYNC_BASE + "/api/sync?code=" + encodeURIComponent(code) + "&t=" + Date.now());
     const j = await r.json();
     if (!r.ok) throw new Error(j.error || ("HTTP " + r.status));
-    spectator = true; spectatorCode = code; syncCode = null; matchId = null;
+    spectator = true; spectatorCode = code; clearSyncCode(); matchId = null;
     loadMatchData(j.payload);
     applySpectatorUI();
-    startPolling();
-    toast("Siguiendo en vivo 👁");
+    startPolling(M && M.finished ? 30000 : 5000);
+    toast(M && M.finished ? "Partido terminado ✔" : "Siguiendo en vivo 👁");
   } catch (e) {
     toast("No encontré ese partido 🤔");
   }
@@ -2057,11 +2131,17 @@ function applySpectatorUI() {
     match.insertBefore(ban, match.children[1]);
   }
   ban.classList.remove("hidden");
-  ban.innerHTML = '👁 Siguiendo en vivo · <b>' + esc(spectatorCode) + '</b>';
+  const done = !!(M && M.finished);
+  ban.classList.toggle("done", done);
+  ban.innerHTML = (done ? '✔ Partido terminado · <b>' : '👁 Siguiendo en vivo · <b>') + esc(spectatorCode) + '</b>';
 }
 
-function startPolling() {
+/* Un partido terminado casi nunca cambia, así que se consulta más espaciado,
+   pero NUNCA se deja de consultar: el que anota puede Deshacer un punto mal
+   cargado y seguir el partido, y el que mira tiene que enterarse. */
+function startPolling(ms) {
   clearInterval(pollTimer);
+  const every = ms || 5000;
   pollTimer = setInterval(async () => {
     if (!spectator) return;
     try {
@@ -2077,9 +2157,11 @@ function startPolling() {
         applySpectatorUI();
         renderFilter(); renderStats(); renderChart(); renderSrvStats();
         window.scrollTo(0, sy);
+        const want = M.finished ? 30000 : 5000;    // terminado: más lento, nunca cortado
+        if (want !== every) return startPolling(want);
       }
     } catch (e) { /* silencioso */ }
-  }, 5000);
+  }, every);
 }
 
 $("shareBtn").addEventListener("click", () => { closeSummary(); shareMatch(); });
