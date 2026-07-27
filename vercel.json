@@ -1,0 +1,12 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    { "source": "/m/:code/og.png", "destination": "/api/og?code=:code" },
+    { "source": "/m/:code", "destination": "/api/m?code=:code" }
+  ],
+  "functions": {
+    "api/og.js": { "maxDuration": 15, "includeFiles": "fonts/**" },
+    "api/m.js": { "maxDuration": 10 },
+    "api/sync.js": { "maxDuration": 10 }
+  }
+}

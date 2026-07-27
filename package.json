@@ -1,0 +1,13 @@
+{
+  "name": "scorepad",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "ScorePad — anotador de pádel punto a punto, con partidos compartibles sin login.",
+  "scripts": {
+    "dev": "node dev-server.mjs"
+  },
+  "dependencies": {
+    "@vercel/og": "0.11.1"
+  }
+}

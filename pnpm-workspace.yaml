@@ -1,0 +1,3 @@
+allowBuilds:
+  # @vercel/og genera el PNG con resvg-wasm; sharp no hace falta
+  sharp: false

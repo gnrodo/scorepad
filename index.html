@@ -217,6 +217,9 @@
   .tbtag{
     display:inline-block; background:var(--ball); color:var(--ink); font-family:'Anton'; font-size:.72rem;
     letter-spacing:.05em; padding:3px 9px; border:2px solid var(--paper); transform:rotate(-2deg); text-transform:uppercase;
+    /* el gap del .setline no separa al badge del texto (son hermanos DENTRO del
+       span, no hijos del flex), así que el aire lo pone el margen */
+    margin-left:9px;
   }
 
   /* ---------- Zona de carga ---------- */
@@ -950,7 +953,7 @@ function applyPoint(player, action, assistPlayer, assistKind) {
   // replay lo reaplique en el momento justo (los games previos no cambian).
   if (player === "SERVE") {
     const s = action | 0;
-    M.serveRing = ringSetServer(M.serveRing, M.ringIdx, s);
+    M.serveRing = ringSetServer(M.serveRing, serveSlot(), s);
     const setNo = M.setHistory.length + 1;
     const gameNo = M.games[0] + M.games[1] + 1;
     const tbFlag = M.inTB ? (M.tbIsDecider ? 2 : 1) : 0;
@@ -1037,7 +1040,7 @@ function winTiebreak(w) {
   const l = 1 - w;
   if (M.tbIsDecider) {
     // el súper tie-break ES el set decisivo
-    M.setHistory.push({ a: M.pts[0], b: M.pts[1], tb: true });
+    M.setHistory.push({ a: M.pts[0], b: M.pts[1], tb: true, sup: true });
     M.sets[w] += 1;
   } else {
     // tie-break normal de 6-6: cierra el set 7-6
@@ -1102,8 +1105,23 @@ function maybeStartDeciderTB() {
 function advanceServer() {
   M.ringIdx = (M.ringIdx + 1) % 4;
 }
+
+/* Turno de saque DENTRO del tie-break: el primero saca 1 punto y a partir de
+   ahí cada uno saca 2, siguiendo la misma rotación del set. Durante el TB
+   `M.ringIdx` no se mueve (queda en el slot del que sacó el primer punto) y el
+   turno se deriva de los puntos jugados: así el Deshacer no tiene que
+   restaurar nada extra y, al cerrar el TB, el `advanceServer()` de
+   `winTiebreak` sigue dándole el primer game del set que viene a quien
+   correspondía. Misma fórmula que usa `annotateLog` para el panel de saque. */
+function tbTurn() {
+  return Math.floor((M.pts[0] + M.pts[1] + 1) / 2);
+}
+/* Slot del anillo que está sacando ahora (dentro del TB, el turno corrido). */
+function serveSlot() {
+  return M.inTB ? (M.ringIdx + tbTurn()) % 4 : M.ringIdx;
+}
 function currentServer() {
-  const s = M.serveRing[M.ringIdx];
+  const s = M.serveRing[serveSlot()];
   return s == null ? null : s;
 }
 
@@ -1137,11 +1155,11 @@ function serveCandidatesForSlot(idx) {
 
 function renderServePrompt() {
   const box = $("servePrompt");
-  if (!M || M.finished || M.serveRing[M.ringIdx] != null) {
+  if (!M || M.finished || M.serveRing[serveSlot()] != null) {
     box.classList.add("hidden");
     return;
   }
-  const idx = M.ringIdx;
+  const idx = serveSlot();
   const cands = serveCandidatesForSlot(idx);
   if (!cands.length) { box.classList.add("hidden"); return; }
   const anyAssigned = M.serveRing.some(v => v != null);
@@ -1299,7 +1317,7 @@ function annotateLog() {
   const out = [];
   let pts = [0, 0], games = [0, 0], sets = [0, 0];
   let inTB = false, tbTarget = 7, tbIsDecider = false;
-  let ringIdx = 0, tbK = 0;
+  let ringIdx = 0;
   let ring = cfg.serveRing.slice();   // anillo inicial; los eventos SERVE lo mutan en el punto justo
   const need = (cfg.format === "1set") ? 1 : 2;
 
@@ -1309,24 +1327,26 @@ function annotateLog() {
     if (cfg.golden) return pts[0] === 3 || pts[1] === 3;
     return (pts[0] >= 3 && pts[0] > pts[1]) || (pts[1] >= 3 && pts[1] > pts[0]);
   }
+  /* Espejo local de serveSlot()/currentServer() del motor en vivo: el turno del
+     tie-break sale de los puntos jugados, así el replay y el tablero no pueden
+     divergir (un ajuste ✎ que pisa los puntos mueve los dos igual). */
+  function slotNow() {
+    return inTB ? (ringIdx + Math.floor((pts[0] + pts[1] + 1) / 2)) % 4 : ringIdx;
+  }
   function serverNow() {
-    if (inTB) {
-      const turn = Math.floor((tbK + 1) / 2);
-      return ring[(ringIdx + turn) % 4];
-    }
-    return ring[ringIdx];
+    return ring[slotNow()];
   }
   function nextSetOrTB() {
     if (sets[0] >= need || sets[1] >= need) return;
     if (sets[0] === 1 && sets[1] === 1 && cfg.format === "3sets" && cfg.superTB) {
-      inTB = true; tbTarget = 11; tbIsDecider = true; tbK = 0;
+      inTB = true; tbTarget = 11; tbIsDecider = true;
       pts = [0, 0]; games = [0, 0];
     }
   }
   function award(w) {
     const l = 1 - w;
     if (inTB) {
-      pts[w] += 1; tbK += 1;
+      pts[w] += 1;
       if (pts[w] >= tbTarget && pts[w] - pts[l] >= 2) {
         sets[w] += 1;
         pts = [0, 0]; games = [0, 0];
@@ -1345,7 +1365,7 @@ function annotateLog() {
         sets[w] += 1; games = [0, 0];
         nextSetOrTB();
       } else if (games[0] === 6 && games[1] === 6) {
-        inTB = true; tbTarget = 7; tbIsDecider = false; tbK = 0;
+        inTB = true; tbTarget = 7; tbIsDecider = false;
       }
     } else if (!cfg.golden && pts[w] === 4 && pts[l] === 4) {
       pts = [3, 3]; // vuelta a deuce
@@ -1359,7 +1379,7 @@ function annotateLog() {
       if (Array.isArray(ov.p)) pts = [ov.p[0] | 0, ov.p[1] | 0];
       return;
     }
-    if (e[0] === "SERVE") { ring = ringSetServer(ring, ringIdx, e[1] | 0); return; }
+    if (e[0] === "SERVE") { ring = ringSetServer(ring, slotNow(), e[1] | 0); return; }
     const wp = (e[1] === "W") ? cfg.pairOf[e[0]] : 1 - cfg.pairOf[e[0]];
     out.push({ setNo: e[4], srv: serverNow(), hot: hotNow(), wp });
     award(wp);
@@ -1655,10 +1675,9 @@ function saveCurrent() {
     names: cfg.names.slice(),
     sets: [M.sets[0], M.sets[1]],
     line: matchScoreLine(),
-    payload: {
-      c: { n: cfg.names, k: cfg.cats, f: cfg.format, g: cfg.golden, s: cfg.superTB, r: cfg.serveRing },
-      l: M.log.map(e => e.slice(0, 4))
-    }
+    // mismo payload que se empuja al compartir: una sola forma de serializar
+    // el partido, así el marcador del preview nunca queda desfasado del archivo
+    payload: currentPayload()
   });
 }
 
@@ -1929,9 +1948,9 @@ function applyEditScore() {
   for (let i = 0; i < 4; i++) newNames.push($("editName" + i).value.trim() || ("Jugador " + (i + 1)));
   const namesChanged = newNames.some((n, i) => n !== cfg.names[i]);
 
-  // 2) Saque — override que corre desde el punto actual en adelante (solo si cambió).
+  // 2) Saque — override que corre desde el punto actual en adelante. Se decide
+  //    DESPUÉS de aplicar el marcador: ver el comentario más abajo.
   const sel = editServeSel;
-  const serveChanged = (sel != null && sel !== currentServer());
 
   // 3) Marcador — games/punto del set en curso (solo si cambió).
   const ga = clampInt($("editGamesA").value, 0, 7);
@@ -1943,8 +1962,14 @@ function applyEditScore() {
   closeEdit();
 
   if (namesChanged) cfg.names = newNames;
-  if (serveChanged) applyPoint("SERVE", sel, null, null);
+  // El marcador va PRIMERO y el saque después, contra el sacador que queda:
+  // dentro de un tie-break el turno se deriva de los puntos, así que corregir
+  // el marcador puede mover el sacador. Si comparáramos contra el de antes, el
+  // usuario tocaría los games y le cambiaría el saque sin haberlo pedido —
+  // encima contra lo que el propio modal le estaba mostrando.
   if (scoreChanged) applyPoint("EDIT", { g: [ga, gb], p: [pa, pb] }, null, null);
+  const serveChanged = (sel != null && sel !== currentServer());
+  if (serveChanged) applyPoint("SERVE", sel, null, null);
 
   saveCurrent();
   renderBoard(); renderStats(); renderFilter(); renderChart(); renderSrvStats(); updateUndoBtn();
@@ -1964,9 +1989,16 @@ $("editApply").addEventListener("click", applyEditScore);
 /* =========================================================================
    SYNC — compartir / seguir en vivo (backend Vercel + Upstash, sin login)
    ========================================================================= */
-const SYNC_BASE = /^(127\.0\.0\.1|localhost)$/.test(location.hostname)
-  ? "http://127.0.0.1:8790"
-  : "https://scorepad-sync.vercel.app";
+/* Origen canónico del sitio. En Vercel (y en local) es el propio; desde el
+   GitHub Pages viejo apunta a Vercel, que es donde viven las funciones. */
+const SITE_BASE = location.hostname.endsWith("github.io")
+  ? "https://scorepad.vercel.app"
+  : location.origin;
+
+/* Las funciones viven en el mismo origen que la app (en local las sirve
+   dev-server.mjs; en producción, Vercel). La única excepción es el GitHub
+   Pages viejo, que ya la cubre SITE_BASE. */
+const SYNC_BASE = SITE_BASE;
 
 /* El código de compartir es de UN PARTIDO, no de la sesión: cada partido tiene
    el suyo y se guarda con él en el archivo local. Por eso un link repartido
@@ -1985,14 +2017,51 @@ function setSyncCode(code, ownerId) {
 }
 function clearSyncCode() { setSyncCode(null, null); }
 
+/* Marcador YA CALCULADO que viaja junto al log. Lo consume el preview del link
+   (api/m.js + api/og.js) para armar el card de WhatsApp sin volver a correr el
+   motor de puntuación en el backend: si lo recalculara allá, la próxima regla
+   que toquemos haría que la placa y el partido real digan cosas distintas y
+   nadie se enteraría hasta que un amigo abriera el link.
+   Sets SIEMPRE en columnas, nunca la suma de games. */
+function shareMeta() {
+  // una columna por set cerrado, más el set en curso si el partido sigue
+  // [gamesA, gamesB, flag] — flag: 0 normal · 1 tie-break · 2 súper tie-break
+  const cols = M.setHistory.map(s => [s.a, s.b, s.sup ? 2 : (s.tb ? 1 : 0)]);
+  if (!M.finished) {
+    cols.push(M.tbIsDecider
+      ? [M.pts[0], M.pts[1], 2]
+      : [M.games[0], M.games[1], M.inTB ? 1 : 0]);
+  }
+  return {
+    a: teamLabel(0),
+    b: teamLabel(1),
+    s: cols,
+    // puntos del tie-break en curso (el súper TB ya va como columna propia)
+    tb: (M.inTB && !M.tbIsDecider) ? [M.pts[0], M.pts[1]] : null,
+    f: M.finished,
+    w: M.finished ? (M.sets[0] > M.sets[1] ? 0 : 1) : null,
+    t: Date.now(),
+    // puntos jugados: alimenta el ?v= que rompe el caché de preview de WhatsApp
+    p: M.log.reduce((n, e) => n + (e[0] === "EDIT" || e[0] === "SERVE" ? 0 : 1), 0)
+  };
+}
+
 function currentPayload() {
   return {
     c: { n: cfg.names, k: cfg.cats, f: cfg.format, g: cfg.golden, s: cfg.superTB, r: cfg.serveRing },
-    l: M.log.map(e => e.slice(0, 4))
+    l: M.log.map(e => e.slice(0, 4)),
+    m: shareMeta()
   };
 }
-function shareLink(code) {
-  return location.origin + location.pathname + "?s=" + encodeURIComponent(code);
+/* El link que se reparte pasa por /m/CÓDIGO en vez de ir derecho a la app:
+   esa ruta la sirve api/m.js, que le da a WhatsApp el marcador en los meta
+   tags y a la persona la manda a la app. El sufijo ?v= son los puntos jugados
+   —no hace nada funcional— y está para que la URL cambie a medida que avanza
+   el partido, porque WhatsApp cachea el preview por URL: sin eso, el card
+   quedaría clavado en el marcador de la primera vez que se compartió. */
+function shareLink(code, puntos) {
+  const v = (puntos != null && puntos !== "") ? "?v=" + encodeURIComponent(puntos) : "";
+  return SITE_BASE + "/m/" + encodeURIComponent(code) + v;
 }
 function renderQR(box, text) {
   try {
@@ -2012,7 +2081,7 @@ function openShare() {
 function closeShare() { $("shareOverlay").classList.add("hidden"); }
 
 /* pinta el modal dejando claro DE QUÉ PARTIDO es este link */
-function showShareResult(code, names, ts, finished) {
+function showShareResult(code, names, ts, finished, puntos) {
   const n = names || [];
   const vs = (n[0] || "?") + " / " + (n[1] || "?") + " vs " + (n[2] || "?") + " / " + (n[3] || "?");
   const when = (window.PadelStore && ts) ? PadelStore.fmtDate(ts) : "";
@@ -2023,8 +2092,9 @@ function showShareResult(code, names, ts, finished) {
   $("shareHint").classList.add("hidden");
   $("shareResult").classList.remove("hidden");
   $("shareCode").textContent = code;
-  $("shareResult").dataset.link = shareLink(code);
-  renderQR($("shareQR"), shareLink(code));
+  const link = shareLink(code, puntos);
+  $("shareResult").dataset.link = link;
+  renderQR($("shareQR"), link);
 }
 
 async function createShareCode(payload) {
@@ -2061,7 +2131,7 @@ async function shareMatch() {
     if (!code) code = await createShareCode(payload);
     setSyncCode(code, matchId);
     saveCurrent();                       // el código queda guardado junto al partido
-    showShareResult(code, cfg.names, Date.now(), M.finished);
+    showShareResult(code, cfg.names, Date.now(), M.finished, payload.m && payload.m.p);
   } catch (e) {
     $("shareHint").textContent = "No pude compartir ahora 🤔 — " + (e.message || e);
   }
@@ -2081,7 +2151,7 @@ async function shareSaved(id) {
       renderSavedList();
     }
     if (matchId === id) setSyncCode(code, id);   // por si es el que está abierto
-    showShareResult(code, m.names, m.updatedAt, m.finished);
+    showShareResult(code, m.names, m.updatedAt, m.finished, m.payload.m && m.payload.m.p);
   } catch (e) {
     $("shareHint").textContent = "No pude compartir ahora 🤔 — " + (e.message || e);
   }
