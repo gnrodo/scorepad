@@ -590,7 +590,7 @@
     <details class="stats" id="srvPanel" open>
       <summary>Saque · Resto · Keypoints <span class="chev">▾</span></summary>
       <div id="srvBody"></div>
-      <p class="note">Derivado del marcador y el orden de saque, sin anotar nada extra. Keypoint = punto que podía cerrar un game, set o tie-break (incluye puntos de oro y break points). En el tie-break el saque sigue la rotación oficial (1 saque y después de a 2).</p>
+      <p class="note">Derivado del marcador y el orden de saque, sin anotar nada extra. Keypoint = punto jugado con alguien ya en 40 (o a un punto de cerrar el tie-break), sin importar quién esté arriba: salvar un 0-40 cuenta igual que convertirlo, y el punto se le acredita a quien lo gana. En el tie-break el saque sigue la rotación oficial (1 saque y después de a 2).</p>
     </details>
   </section>
 
@@ -1321,11 +1321,17 @@ function annotateLog() {
   let ring = cfg.serveRing.slice();   // anillo inicial; los eventos SERVE lo mutan en el punto justo
   const need = (cfg.format === "1set") ? 1 : 2;
 
+  /* Keypoint = punto que se juega bajo presión: alguien ya llegó a 40 (o a un
+     punto del cierre, en el tie-break). NO importa quién esté arriba —
+     defender un 0-40 pesa tanto como convertirlo, y el punto se le acredita a
+     quien lo gana, así los dos porcentajes suman 100%.
+
+     La versión anterior pedía además ir ganando, y eso dejaba afuera el 40-40
+     con ventajas mientras que el punto de oro (el MISMO marcador, con otra
+     configuración) sí contaba. Una sola regla para los dos modos. */
   function hotNow() {
-    if (inTB) return (pts[0] >= tbTarget - 1 && pts[0] > pts[1]) ||
-                     (pts[1] >= tbTarget - 1 && pts[1] > pts[0]);
-    if (cfg.golden) return pts[0] === 3 || pts[1] === 3;
-    return (pts[0] >= 3 && pts[0] > pts[1]) || (pts[1] >= 3 && pts[1] > pts[0]);
+    const meta = inTB ? tbTarget - 1 : 3;    // 40 en un game; 6 en un TB a 7
+    return pts[0] >= meta || pts[1] >= meta;
   }
   /* Espejo local de serveSlot()/currentServer() del motor en vivo: el turno del
      tie-break sale de los puntos jugados, así el replay y el tablero no pueden
