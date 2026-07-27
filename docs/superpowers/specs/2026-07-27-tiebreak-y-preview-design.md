@@ -169,8 +169,14 @@ entorno de Upstash quedan intactas —no hay que leerlas ni volver a cargarlas�
 todos los códigos `PAD-XXXXXX` ya repartidos siguen resolviendo contra la misma
 base.
 
-**Dominio:** `scorepad.vercel.app`. Si más adelante Rodo registra `scorepad.ar`
-en NIC.ar, se agrega al mismo proyecto sin rehacer nada.
+**Dominio:** `scorepad-ar.vercel.app`. La primera opción, el `scorepad` pelado,
+resultó estar tomada por otro usuario de Vercel: los subdominios `.vercel.app`
+son globales, no por cuenta. Si más adelante Rodo registra `scorepad.ar` en
+NIC.ar, se agrega al mismo proyecto sin rehacer nada.
+
+`scorepad-sync.vercel.app` **sobrevivió al rename** y sigue apuntando al mismo
+proyecto, así que los links viejos y la app que hoy vive en Pages no se rompen
+en ningún momento. La ventana de riesgo que preocupaba resultó no existir.
 
 ### Estructura del repo
 
@@ -201,7 +207,7 @@ y no hacen falta credenciales de ningún tipo.
 
 ### Flujo del link compartido
 
-1. El botón Compartir copia `https://scorepad.vercel.app/m/PAD-XXXXXX?v=87`.
+1. El botón Compartir copia `https://scorepad-ar.vercel.app/m/PAD-XXXXXX?v=87`.
 2. El crawler de WhatsApp pide esa URL. `api/m.js` lee el partido de Upstash y
    devuelve un HTML mínimo con los meta tags de Open Graph.
 3. Una persona que abre el link recibe **el mismo HTML**, que la manda a
@@ -270,7 +276,7 @@ runtime: un fetch de más adentro de esos 10 segundos es riesgo a cambio de nada
 │  RODO / NACHO  ─ ─ ─  [7]    [0]     [11]  GANÓ│
 │  SEBA / MARTIN ─ ─ ─  [6]    [6]     [4]       │
 │                                                │
-│  27 jul                    scorepad.vercel.app │
+│  27 jul                    scorepad-ar.vercel.app │
 └────────────────────────────────────────────────┘
 ```
 
@@ -308,22 +314,19 @@ Una vez verificado el sitio nuevo, la fuente de Pages pasa de `main` a una rama
 query string:
 
 ```js
-location.replace("https://scorepad.vercel.app/" + location.search + location.hash);
+location.replace("https://scorepad-ar.vercel.app/" + location.search + location.hash);
 ```
 
 Así todos los links `gnrodo.github.io/scorepad/?s=PAD-XXXXXX` ya repartidos
 aterrizan en el sitio nuevo, funcionando, y queda una sola URL canónica.
 
-### Riesgo conocido: la ventana del rename
+### La ventana del rename: no existió
 
-Al renombrar el proyecto, `scorepad-sync.vercel.app` deja de resolver, y la app
-que hoy vive en Pages lo usa como backend. Mitigación, en orden de preferencia:
-
-1. Agregar `scorepad-sync.vercel.app` como dominio adicional del proyecto
-   renombrado. Si Vercel lo permite, la ventana es cero.
-2. Si no lo permite: hacer el rename y el switch de Pages a redirección en la
-   misma tanda, dejando la ventana en minutos y sobre un uso que hoy es de cuatro
-   personas.
+Se anticipaba que al renombrar el proyecto `scorepad-sync.vercel.app` dejaría de
+resolver, y la app que vive en Pages lo usa como backend. En la práctica Vercel
+**mantuvo el dominio anterior asignado al proyecto renombrado**, así que los
+links viejos y el Pages actual siguen funcionando sin interrupción. No hubo que
+mitigar nada.
 
 ---
 

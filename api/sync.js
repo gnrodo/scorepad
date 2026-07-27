@@ -9,11 +9,12 @@
 // Datos guardados: SOLO el payload PADEL1 (nombres + log de puntos). Nada sensible.
 // =============================================================================
 
+import { randomInt } from "node:crypto";
 import { normalizeCode, redis, getMatch } from "./_kv.js";
 
 // La app ahora vive en el mismo origen que esta función, así que el caso normal
 // ni pasa por CORS. github.io sigue permitido mientras el Pages viejo redirija.
-const ALLOWED_ORIGINS = ["https://scorepad.vercel.app", "https://gnrodo.github.io"];
+const ALLOWED_ORIGINS = ["https://scorepad-ar.vercel.app", "https://gnrodo.github.io"];
 const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";      // sin I, O, 0, 1 (ambiguos)
 const MAX_BYTES = 200000;                                 // tope de payload
 
@@ -27,9 +28,13 @@ function setCors(req, res) {
   res.setHeader("Access-Control-Allow-Headers", "Content-Type");
 }
 
+/* El código ES la credencial del partido: quien lo tiene puede leerlo y también
+   sobrescribirlo (POST {code, payload}). Por eso se sortea con el generador
+   criptográfico y no con Math.random(), cuyo estado interno se puede reconstruir
+   observando unas cuantas salidas — y de ahí predecir los códigos siguientes. */
 function genCode() {
   let s = "";
-  for (let i = 0; i < 6; i++) s += ALPHABET[Math.floor(Math.random() * ALPHABET.length)];
+  for (let i = 0; i < 6; i++) s += ALPHABET[randomInt(ALPHABET.length)];
   return "PAD-" + s;
 }
 
