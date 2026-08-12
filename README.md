@@ -19,7 +19,9 @@ marcador por sets, estadísticas en vivo y resumen exportable.
   el preview muestra el marcador en vez de un texto genérico.
 - **Punto de oro** opcional y configuración del saque en cancha.
 - **Editar a mano** (✎): nombres, saque y marcador, sin sumarle winners ni
-  errores a nadie.
+  errores a nadie. Al llegar 1-1, antes del primer punto del 3er set, también
+  deja cambiar si el decisivo se juega como set normal o súper tie-break —
+  porque al empezar el partido quizá no sabías cómo iba a definirse.
 - **Código PADEL1**: el resumen incluye un código para retomar el partido en
   cualquier dispositivo, pegándolo en "Retomar".
 - **Estadísticas por jugador**: winners, asistencias, errores y un score de

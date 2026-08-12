@@ -670,6 +670,18 @@
         <p class="hint" style="margin:8px 2px 0">El cambio corre de acá en adelante; los games ya jugados mantienen su sacador. Podés cambiar el saque sin seguir la rotación (p. ej. al empezar un set).</p>
       </div>
 
+      <div class="edit-block hidden" id="editStbBlock">
+        <label class="lbl">Set decisivo (3º)</label>
+        <div class="toggle" style="margin-bottom:0; box-shadow:var(--shadow-sm)">
+          <div>
+            <div class="t-label">Súper tie-break</div>
+            <div class="t-sub">El 3er set se juega como súper tie-break a 11 (dif. 2) en vez de un set normal.</div>
+          </div>
+          <label class="tsw"><input type="checkbox" id="editStb"><span class="knob"></span></label>
+        </div>
+        <p class="hint" style="margin:8px 2px 0">Solo se puede cambiar acá, antes del primer punto del 3er set.</p>
+      </div>
+
       <p class="hint" id="editNote" style="margin:12px 2px 0"></p>
       <div class="controls" style="margin-top:14px">
         <button class="btn-l b-cancel" id="editCancel" type="button">Cancelar</button>
@@ -783,6 +795,11 @@ function initMatchState() {
     // cfg.serveRing queda como el anillo INICIAL (se serializa); los cambios
     // van al log como eventos ["SERVE", jugador] y el replay los reaplica.
     serveRing: (cfg && Array.isArray(cfg.serveRing)) ? cfg.serveRing.slice() : [null, null, null, null],
+    // "súper TB decisivo" de trabajo: arranca del configurado (cfg.superTB) y
+    // puede cambiarse desde el ✎ justo antes de empezar el 3er set. cfg.superTB
+    // queda como valor INICIAL (se serializa); el cambio va al log como
+    // ["STB", 0/1] y el replay lo reaplica en el momento justo.
+    superTB: !!(cfg && cfg.superTB),
     stats: [ {W:0,A:0,EF:0,UE:0,FW:0}, {W:0,A:0,EF:0,UE:0,FW:0}, {W:0,A:0,EF:0,UE:0,FW:0}, {W:0,A:0,EF:0,UE:0,FW:0} ],
     seq: [ [], [], [], [] ], // secuencia de tokens por jugador (orden real de carga)
     log: [],               // registro global de puntos [jugador, acción, asistente, tipo] para retomar
@@ -961,6 +978,26 @@ function applyPoint(player, action, assistPlayer, assistKind) {
     return;
   }
 
+  // Cambio de formato del set decisivo (✎, solo al 1-1 con el 3er set en cero):
+  // prende o apaga el súper tie-break y re-arma el set que está por empezar.
+  // No toca stats; se registra ["STB", 0/1] para que el replay lo reaplique.
+  if (player === "STB") {
+    const on = !!action;
+    M.superTB = on;
+    if (M.sets[0] === 1 && M.sets[1] === 1) {
+      M.inTB = on;
+      M.tbTarget = on ? 11 : 7;
+      M.tbIsDecider = on;
+      M.pts = [0, 0];
+      M.games = [0, 0];
+    }
+    const setNo = M.setHistory.length + 1;
+    const gameNo = M.games[0] + M.games[1] + 1;
+    const tbFlag = M.inTB ? (M.tbIsDecider ? 2 : 1) : 0;
+    M.log.push(["STB", on ? 1 : 0, null, null, setNo, gameNo, tbFlag]);
+    return;
+  }
+
   // 1) stats + secuencia del jugador que definió
   M.stats[player][action] += 1;
   M.seq[player].push(action);
@@ -1091,7 +1128,7 @@ function maybeStartDeciderTB() {
   const isDecider = (M.sets[0] === 1 && M.sets[1] === 1);
   if (!isDecider) return;
 
-  const asSuperTB = (cfg.format === "3sets" && cfg.superTB);
+  const asSuperTB = (cfg.format === "3sets" && M.superTB);
 
   if (asSuperTB) {
     M.inTB = true;
@@ -1190,7 +1227,7 @@ function renderServePrompt() {
 function pushSnapshot() {
   history.push(JSON.stringify({
     pts: M.pts, games: M.games, sets: M.sets, setHistory: M.setHistory,
-    inTB: M.inTB, tbTarget: M.tbTarget, tbIsDecider: M.tbIsDecider,
+    inTB: M.inTB, tbTarget: M.tbTarget, tbIsDecider: M.tbIsDecider, superTB: M.superTB,
     ringIdx: M.ringIdx, serveRing: M.serveRing, stats: M.stats, seq: M.seq, log: M.log, finished: M.finished
   }));
   if (history.length > 400) history.shift();
@@ -1319,6 +1356,7 @@ function annotateLog() {
   let inTB = false, tbTarget = 7, tbIsDecider = false;
   let ringIdx = 0;
   let ring = cfg.serveRing.slice();   // anillo inicial; los eventos SERVE lo mutan en el punto justo
+  let superTB = !!cfg.superTB;        // valor inicial; los eventos STB lo mutan en el punto justo
   const need = (cfg.format === "1set") ? 1 : 2;
 
   /* Keypoint = punto que se juega bajo presión: alguien ya llegó a 40 (o a un
@@ -1344,7 +1382,7 @@ function annotateLog() {
   }
   function nextSetOrTB() {
     if (sets[0] >= need || sets[1] >= need) return;
-    if (sets[0] === 1 && sets[1] === 1 && cfg.format === "3sets" && cfg.superTB) {
+    if (sets[0] === 1 && sets[1] === 1 && cfg.format === "3sets" && superTB) {
       inTB = true; tbTarget = 11; tbIsDecider = true;
       pts = [0, 0]; games = [0, 0];
     }
@@ -1386,6 +1424,14 @@ function annotateLog() {
       return;
     }
     if (e[0] === "SERVE") { ring = ringSetServer(ring, slotNow(), e[1] | 0); return; }
+    if (e[0] === "STB") {
+      superTB = !!e[1];
+      if (sets[0] === 1 && sets[1] === 1) {
+        inTB = superTB; tbTarget = superTB ? 11 : 7; tbIsDecider = superTB;
+        pts = [0, 0]; games = [0, 0];
+      }
+      return;
+    }
     const wp = (e[1] === "W") ? cfg.pairOf[e[0]] : 1 - cfg.pairOf[e[0]];
     out.push({ setNo: e[4], srv: serverNow(), hot: hotNow(), wp });
     award(wp);
@@ -1488,6 +1534,10 @@ function buildSummary() {
     }
     if (p === "SERVE") {
       buf.push("▶ saque → " + cfg.names[a]);
+      return;
+    }
+    if (p === "STB") {
+      buf.push(a ? "⚡ set decisivo → súper tie-break (a 11)" : "⚡ set decisivo → set normal");
       return;
     }
     let t = cfg.names[p] + " " + a;
@@ -1789,7 +1839,7 @@ function renderChart() {
   M.log.forEach(e => {
     const setNo = e[4];
     if (statFilter && setNo !== statFilter) return;
-    if (e[0] === "EDIT" || e[0] === "SERVE") return;   // ajustes a mano no aportan contribución
+    if (e[0] === "EDIT" || e[0] === "SERVE" || e[0] === "STB") return;   // ajustes a mano no aportan contribución
     if (statFilter === 0 && lastSet !== null && setNo !== lastSet) {
       dividers.push({ at: steps.length, set: setNo });
     }
@@ -1904,6 +1954,15 @@ function buildPtSelect(sel, cur) {
 
 let editServeSel = null;   // jugador elegido en el selector de saque del modal
 
+/* ¿Estamos parados justo al arrancar el 3er set (1-1), sin ningún punto jugado?
+   Solo en esa ventana se puede cambiar si el decisivo va como set normal o como
+   súper tie-break: al empezar el partido quizá no sabías cómo iba a definirse. */
+function deciderPending() {
+  return !!(M && !M.finished && cfg && cfg.format === "3sets" &&
+    M.sets[0] === 1 && M.sets[1] === 1 &&
+    M.games[0] === 0 && M.games[1] === 0 && M.pts[0] === 0 && M.pts[1] === 0);
+}
+
 /* botones de saque en el modal: uno por jugador, resaltando al que saca ahora */
 function buildServeEditor() {
   const seg = $("editServeSeg");
@@ -1935,6 +1994,9 @@ function openEditScore() {
   const tbLbl = M.inTB ? "Puntos TB" : "Punto";
   $("editPtLblA").textContent = tbLbl;
   $("editPtLblB").textContent = tbLbl;
+  const stbOk = deciderPending();
+  $("editStbBlock").classList.toggle("hidden", !stbOk);
+  if (stbOk) $("editStb").checked = !!M.superTB;
   $("editNote").textContent = M.inTB
     ? "Estás en " + (M.tbIsDecider ? "súper tie-break" : "tie-break") + ": el punto va como número."
     : "No suma winner/errores. Se puede Deshacer.";
@@ -1965,9 +2027,16 @@ function applyEditScore() {
   const pb = parseInt($("editPtsB").value, 10) || 0;
   const scoreChanged = ga !== M.games[0] || gb !== M.games[1] || pa !== M.pts[0] || pb !== M.pts[1];
 
+  // 4) Formato del set decisivo — solo editable en la ventana del 1-1 a cero.
+  const stbChanged = deciderPending() && $("editStb").checked !== !!M.superTB;
+  const stbVal = $("editStb").checked;
+
   closeEdit();
 
   if (namesChanged) cfg.names = newNames;
+  // El cambio de formato va antes que todo lo demás: re-arma el set en cero y
+  // cambia cómo se interpretan los puntos (número de TB vs 0/15/30/40).
+  if (stbChanged) applyPoint("STB", stbVal ? 1 : 0, null, null);
   // El marcador va PRIMERO y el saque después, contra el sacador que queda:
   // dentro de un tie-break el turno se deriva de los puntos, así que corregir
   // el marcador puede mover el sacador. Si comparáramos contra el de antes, el
@@ -1982,6 +2051,7 @@ function applyEditScore() {
   if (!M.finished) gotoStep(1);
 
   const parts = [];
+  if (stbChanged) parts.push(stbVal ? "3er set: súper TB" : "3er set: set normal");
   if (scoreChanged) parts.push("marcador");
   if (serveChanged) parts.push("saque");
   if (namesChanged) parts.push("nombres");
@@ -2048,7 +2118,7 @@ function shareMeta() {
     w: M.finished ? (M.sets[0] > M.sets[1] ? 0 : 1) : null,
     t: Date.now(),
     // puntos jugados: alimenta el ?v= que rompe el caché de preview de WhatsApp
-    p: M.log.reduce((n, e) => n + (e[0] === "EDIT" || e[0] === "SERVE" ? 0 : 1), 0)
+    p: M.log.reduce((n, e) => n + (e[0] === "EDIT" || e[0] === "SERVE" || e[0] === "STB" ? 0 : 1), 0)
   };
 }
 
