@@ -24,9 +24,16 @@ marcador por sets, estadísticas en vivo y resumen exportable.
   cualquier dispositivo, pegándolo en "Retomar".
 - **Estadísticas por jugador**: winners, asistencias, errores y un score de
   contribución (2·W + 1·A − 1·EF − 2·UE − 1·FW), con gráfico de evolución.
+- **N° / %**: al lado del filtro por set, un botón pasa la tabla de conteos a
+  porcentaje sobre los puntos jugados en ese set (o en todo el partido), así se
+  ve qué parte de los puntos terminó cada jugador con un winner, una asistencia
+  o un error. El número crudo queda al lado, en chico.
 - **Saque · Resto · Keypoints**: derivado del marcador, sin anotar nada extra.
   Keypoint = punto jugado con alguien ya en 40 (o a un punto de cerrar el
   tie-break), sin importar quién esté arriba.
+- **Quién definió los puntos calientes**: dos tablas por jugador —keypoints y
+  punto de oro— con cuántos cerró, cuántos ganó (winner) y cuántos entregó
+  (error forzado o no), o sea su tasa de acierto y de error bajo presión.
 - Diseño "planilla de torneo" en paleta pádel: verde bosque, verde césped y
   amarillo pelota. Mobile-first, botones grandes para usar con el pulgar.
 

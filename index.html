@@ -362,7 +362,8 @@
   .edit-names input:nth-child(3), .edit-names input:nth-child(4){ border-left:6px solid var(--ball); }
 
   /* ---------- Filtro por set ---------- */
-  .setfilter-wrap{ display:flex; align-items:center; gap:10px; margin:16px 0 6px; flex-wrap:wrap; }
+  .setfilter-wrap{ display:flex; align-items:center; gap:10px 14px; margin:16px 0 6px; flex-wrap:wrap; }
+  .setfilter-grp{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
   .setfilter-lbl{ font-size:.6rem; font-weight:700; letter-spacing:.14em; text-transform:uppercase; color:var(--ink); }
   .seg-filter{ display:flex; gap:6px; flex-wrap:wrap; }
   .seg-filter button{ min-height:34px; padding:0 12px; font-family:'Space Mono', monospace; font-weight:700; font-size:.7rem; letter-spacing:.06em; box-shadow:var(--shadow-sm); }
@@ -561,10 +562,19 @@
       <button class="btn-l b-finish" id="finishBtn">🏁 Finalizar</button>
     </div>
 
-    <!-- filtro por set (controla estadísticas + gráfico) -->
+    <!-- filtro por set + unidad de lectura (controlan las estadísticas) -->
     <div class="setfilter-wrap hidden" id="setFilterWrap">
-      <span class="setfilter-lbl">Filtrar por set</span>
-      <div class="seg-filter" id="setFilter"></div>
+      <div class="setfilter-grp hidden" id="setFilterGrp">
+        <span class="setfilter-lbl">Filtrar por set</span>
+        <div class="seg-filter" id="setFilter"></div>
+      </div>
+      <div class="setfilter-grp">
+        <span class="setfilter-lbl">Ver</span>
+        <div class="seg-filter" id="pctFilter">
+          <button type="button" data-pct="0" class="on">N°</button>
+          <button type="button" data-pct="1">%</button>
+        </div>
+      </div>
     </div>
 
     <!-- stats colapsable -->
@@ -576,7 +586,7 @@
         </thead>
         <tbody id="statsBody"></tbody>
       </table>
-      <p class="note">Score = 2·W + 1·A − 1·EF − 2·UE − 1·FW. FW = error forzado que regaló un winner rival.</p>
+      <p class="note" id="statsNote">Score = 2·W + 1·A − 1·EF − 2·UE − 1·FW. FW = error forzado que regaló un winner rival.</p>
     </details>
 
     <!-- gráfico de desempeño (momentum punto a punto) -->
@@ -590,7 +600,7 @@
     <details class="stats" id="srvPanel" open>
       <summary>Saque · Resto · Keypoints <span class="chev">▾</span></summary>
       <div id="srvBody"></div>
-      <p class="note">Derivado del marcador y el orden de saque, sin anotar nada extra. Keypoint = punto jugado con alguien ya en 40 (o a un punto de cerrar el tie-break), sin importar quién esté arriba: salvar un 0-40 cuenta igual que convertirlo, y el punto se le acredita a quien lo gana. En el tie-break el saque sigue la rotación oficial (1 saque y después de a 2).</p>
+      <p class="note">Derivado del marcador y el orden de saque, sin anotar nada extra. Keypoint = punto jugado con alguien ya en 40 (o a un punto de cerrar el tie-break), sin importar quién esté arriba: salvar un 0-40 cuenta igual que convertirlo, y el punto se le acredita a quien lo gana. Punto de oro = el 40-40 que define el game cuando se juega sin ventajas. En las tablas de "quién definió", <b>Ganó</b> = lo cerró con un winner y <b>Perdió</b> = lo entregó con un error (forzado o no). En el tie-break el saque sigue la rotación oficial (1 saque y después de a 2).</p>
     </details>
   </section>
 
@@ -811,6 +821,7 @@ function enterMatchScreen() {
    ========================================================================= */
 let ui = { step: 1, player: null, action: null };
 let statFilter = 0; // 0 = todos los sets; 1..n = filtrar por ese set (stats + gráfico)
+let statPct = false; // false = conteos; true = % sobre los puntos jugados en el filtro
 
 function gotoStep(n) {
   ui.step = n;
@@ -1290,8 +1301,14 @@ function scoreOf(i) {
 
 function renderStats() {
   const stats = computeStats(statFilter);
+  const tot = pointCount(statFilter);   // denominador del modo %
   const tb = $("statsBody");
   tb.innerHTML = "";
+  /* En modo % cada celda es "qué parte de los puntos jugados terminó así":
+     el número crudo queda al lado, chiquito, para no perder el dato real. */
+  const cell = (v) => statPct
+    ? '<td>' + (tot ? Math.round(100 * v / tot) + "%" : "—") + '<span class="frac"> ' + v + '</span></td>'
+    : '<td>' + v + '</td>';
   for (let i = 0; i < 4; i++) {
     const s = stats[i];
     const tr = document.createElement("tr");
@@ -1299,10 +1316,22 @@ function renderStats() {
     const sc = scoreVal(s);
     tr.innerHTML =
       '<td class="name">' + esc(cfg.names[i]) + '</td>' +
-      '<td>' + s.W + '</td><td>' + s.A + '</td><td>' + s.EF + '</td><td>' + s.UE + '</td><td>' + (s.FW || 0) + '</td>' +
+      cell(s.W) + cell(s.A) + cell(s.EF) + cell(s.UE) + cell(s.FW || 0) +
       '<td class="score" style="color:' + (sc >= 0 ? "var(--ink)" : "var(--clay)") + '">' + (sc > 0 ? "+" : "") + sc + '</td>';
     tb.appendChild(tr);
   }
+  renderStatsNote(tot);
+}
+
+/* La nota de la tabla cambia con el modo: en % hay que decir sobre qué total
+   se calcula, si no el número no significa nada. */
+function renderStatsNote(tot) {
+  const n = $("statsNote");
+  if (!n) return;
+  const scope = statFilter ? "el set " + statFilter : "el partido";
+  n.innerHTML = statPct
+    ? 'Porcentaje sobre los <b>' + tot + '</b> puntos jugados en ' + scope + ': qué parte de esos puntos terminó cada jugador con un winner, una asistencia o un error. Al lado, en chico, el número crudo. El Score sigue en puntos: 2·W + 1·A − 1·EF − 2·UE − 1·FW.'
+    : 'Score = 2·W + 1·A − 1·EF − 2·UE − 1·FW. FW = error forzado que regaló un winner rival.';
 }
 
 /* =========================================================================
@@ -1332,6 +1361,11 @@ function annotateLog() {
   function hotNow() {
     const meta = inTB ? tbTarget - 1 : 3;    // 40 en un game; 6 en un TB a 7
     return pts[0] >= meta || pts[1] >= meta;
+  }
+  /* Punto de oro = el 40-40 que define el game cuando se juega sin ventajas.
+     Sólo existe con la opción activada y nunca dentro de un tie-break. */
+  function goldNow() {
+    return !!cfg.golden && !inTB && pts[0] === 3 && pts[1] === 3;
   }
   /* Espejo local de serveSlot()/currentServer() del motor en vivo: el turno del
      tie-break sale de los puntos jugados, así el replay y el tablero no pueden
@@ -1387,7 +1421,7 @@ function annotateLog() {
     }
     if (e[0] === "SERVE") { ring = ringSetServer(ring, slotNow(), e[1] | 0); return; }
     const wp = (e[1] === "W") ? cfg.pairOf[e[0]] : 1 - cfg.pairOf[e[0]];
-    out.push({ setNo: e[4], srv: serverNow(), hot: hotNow(), wp });
+    out.push({ setNo: e[4], srv: serverNow(), hot: hotNow(), gold: goldNow(), by: e[0], act: e[1], wp });
     award(wp);
   });
   return out;
@@ -1402,6 +1436,12 @@ function renderSrvStats() {
   const srvWon = [0, 0], srvTot = [0, 0], hotWon = [0, 0];
   let hotTot = 0;
   const byP = [[0, 0], [0, 0], [0, 0], [0, 0]]; // [ganados, sacados] por jugador
+  /* Quién termina los puntos calientes: {n: definidos, w: cerrados con winner,
+     l: entregados con error}. Un punto lo define el que lo cierra, para bien
+     (W, lo gana su pareja) o para mal (EF/UE, se lo lleva el rival). */
+  const kp = [], gp = [];
+  for (let i = 0; i < 4; i++) { kp.push({ n: 0, w: 0, l: 0 }); gp.push({ n: 0, w: 0, l: 0 }); }
+  let goldTot = 0;
   rows.forEach(x => {
     if (x.srv != null) {
       const sp = cfg.pairOf[x.srv];
@@ -1410,6 +1450,10 @@ function renderSrvStats() {
       if (x.wp === sp) { srvWon[sp] += 1; byP[x.srv][0] += 1; }
     }
     if (x.hot) { hotTot += 1; hotWon[x.wp] += 1; }
+    if (x.by == null || kp[x.by] === undefined) return;
+    const won = (x.act === "W");
+    if (x.hot) { kp[x.by].n += 1; kp[x.by][won ? "w" : "l"] += 1; }
+    if (x.gold) { goldTot += 1; gp[x.by].n += 1; gp[x.by][won ? "w" : "l"] += 1; }
   });
   const pct = (w, t) => t ? Math.round(100 * w / t) + "%" : "—";
   const frac = (w, t) => t ? ' <span class="frac">' + w + "/" + t + "</span>" : "";
@@ -1430,6 +1474,33 @@ function renderSrvStats() {
       '<td>' + pct(byP[i][0], byP[i][1]) + frac(byP[i][0], byP[i][1]) + '</td></tr>';
   }
   h += '</tbody></table>';
+
+  /* Quién definió: cuántos puntos calientes terminó cada uno y cómo terminaron.
+     "Definió" se mide sobre el total de esos puntos; "Ganó"/"Perdió", sobre los
+     que definió ese jugador — o sea su tasa de acierto y de error bajo presión. */
+  const frac2 = (v, t) => t ? '<span class="frac"> ' + Math.round(100 * v / t) + '%</span>' : "";
+  function endedTable(title, arr, tot) {
+    let t = '<table><thead><tr><th class="l">' + title + '</th><th>Definió</th><th>Ganó</th><th>Perdió</th></tr></thead><tbody>';
+    for (let i = 0; i < 4; i++) {
+      const s = arr[i];
+      t += '<tr class="' + (cfg.pairOf[i] === 0 ? "tA" : "tB") + '"><td class="name">' + esc(cfg.names[i]) + '</td>' +
+        '<td>' + s.n + frac2(s.n, tot) + '</td>' +
+        '<td>' + s.w + frac2(s.w, s.n) + '</td>' +
+        '<td' + (s.l ? ' style="color:var(--clay)"' : '') + '>' + s.l + frac2(s.l, s.n) + '</td></tr>';
+    }
+    return t + '</tbody></table>';
+  }
+
+  h += endedTable("Keypoints", kp, hotTot);
+  if (goldTot) {
+    h += endedTable("Punto de oro", gp, goldTot);
+    h += '<p class="note">' + goldTot + (goldTot === 1 ? ' punto de oro jugado' : ' puntos de oro jugados') +
+      (statFilter ? ' en el set ' + statFilter : ' en el partido') + '.</p>';
+  } else {
+    h += '<p class="note">' + (cfg.golden
+      ? 'Todavía no se jugó ningún punto de oro (40-40).'
+      : 'Este partido se juega con ventajas: no hay punto de oro. Los 40-40 aparecen dentro de Keypoints.') + '</p>';
+  }
   box.innerHTML = h;
 }
 
@@ -1743,6 +1814,18 @@ function maxSet() {
   return m;
 }
 
+/* puntos realmente jugados (los ajustes ✎ y los cambios de saque no cuentan);
+   es el denominador de los porcentajes. filter=0 => todo el partido */
+function pointCount(filter) {
+  let n = 0;
+  M.log.forEach(e => {
+    if (e[0] === "EDIT" || e[0] === "SERVE") return;
+    if (filter && e[4] !== filter) return;
+    n += 1;
+  });
+  return n;
+}
+
 /* recalcula stats {W,A,EF,UE,FW} por jugador desde el log; filter=0 => todos */
 function computeStats(filter) {
   const st = [];
@@ -1757,20 +1840,30 @@ function computeStats(filter) {
   return st;
 }
 
-/* botones Todos · Set 1 · Set 2 …  (se ocultan si hay un solo set) */
+/* Barra de filtros: N° / % siempre que haya puntos, y Todos · Set 1 · Set 2 …
+   sólo cuando hay más de un set (con uno solo el filtro no filtra nada). */
 function renderFilter() {
   const wrap = $("setFilterWrap");
   const box = $("setFilter");
   if (!wrap || !box) return;
   const m = maxSet();
   if (statFilter > m) statFilter = 0;
-  if (m < 2) { wrap.classList.add("hidden"); return; }
-  wrap.classList.remove("hidden");
+  wrap.classList.toggle("hidden", pointCount(0) === 0);
+  const grp = $("setFilterGrp");
+  if (grp) grp.classList.toggle("hidden", m < 2);
+  renderPctFilter();
+  if (m < 2) return;
   let h = '<button type="button" data-f="0"' + (statFilter === 0 ? ' class="on"' : '') + '>Todos</button>';
   for (let i = 1; i <= m; i++) {
     h += '<button type="button" data-f="' + i + '"' + (statFilter === i ? ' class="on"' : '') + '>Set ' + i + '</button>';
   }
   box.innerHTML = h;
+}
+
+function renderPctFilter() {
+  const box = $("pctFilter");
+  if (!box) return;
+  [...box.children].forEach(b => b.classList.toggle("on", (b.dataset.pct === "1") === statPct));
 }
 
 /* Índice de contribución POR JUGADOR (mismo criterio que el Score):
@@ -1878,6 +1971,14 @@ $("setFilter").addEventListener("click", (e) => {
   renderFilter();
   renderStats();
   renderChart(); renderSrvStats();
+});
+
+$("pctFilter").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  statPct = b.dataset.pct === "1";
+  renderPctFilter();
+  renderStats();
 });
 
 /* =========================================================================
